@@ -57,10 +57,11 @@
       server's range, so the icon is drawn by the system, not as a window of this app.
       **To check in daily use:** after a stale-× event in the log, was the menu-bar icon there,
       and did `overlay check ok after rebuild` follow?
-- [ ] **Clicking the × in a long-running process.** No × clicks are logged since 11-22 (257
-      Mission Control opens on the 0.1.8 copy). Confirm that a click still closes a window
-      after days of uptime and many sleeps; if it opens the window instead, the click
-      interceptor (event tap) died.
+- [ ] **Clicking the × in a long-running process.** No × clicks were logged from 11-22 to
+      12-09 (257 Mission Control opens on the 0.1.8 copy). A click works on a freshly started
+      0.1.9 (12-09: closed a System Settings window). Still to confirm after days of uptime
+      and many sleeps; if a click opens the window instead, the click interceptor (event
+      tap) died.
 - [ ] Other apps whose thumbnail label differs from the window title may still fail if the
       shape fallback is ambiguous. Collect cases from the log.
 
