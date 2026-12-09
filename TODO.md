@@ -111,8 +111,8 @@
 - [x] MIT license, git repository, published on GitHub
 - [x] Universal release zip and `scripts/release.sh` (v0.1.0; v0.1.1 adds the app icon)
 - [x] README screenshot
-- [x] One copy at a time: a newer copy shows the running copy's window and quits (quietly at
-      login); the self-restart copy never gives way. Tested: a copy from another folder,
+- [x] One copy at a time (v0.1.10): a newer copy shows the running copy's window and quits
+      (quietly at login); the self-restart copy never gives way. Tested: a copy from another folder,
       `open -n`, two copies started together (4 rounds, always exactly one left), self-restart.
 - [x] Caught before release (0.1.9): converting the menu-bar icon's window number to a window
       ID crashed the app 4 s after launch; every conversion now goes through
