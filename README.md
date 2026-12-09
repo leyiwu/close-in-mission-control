@@ -86,6 +86,8 @@ it keeps no accounts or other files.
 - After your Mac wakes from sleep, the app's windows sometimes stop appearing (a macOS quirk).
   The app checks for this and replaces them, or restarts itself if that is not enough. The
   menu-bar icon may move or blink when that happens.
+- Only one copy runs at a time. Opening the app again, even a second copy of it, just shows
+  the window of the one already running.
 - Only windows on the desktop you are viewing can be closed.
 - Not supported: App Exposé (⌃↓). Not yet tested: external monitors and Stage Manager.
 - **Privacy:** the app reads window titles and positions only to match thumbnails. It

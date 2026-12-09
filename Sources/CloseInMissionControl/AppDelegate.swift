@@ -33,6 +33,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let dumpItem = NSMenuItem(title: "Dump Mission Control AX Tree in 5 s", action: #selector(dumpSoon), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // One copy at a time: a newer copy gives way to the one already running. A copy started
+        // by `Relauncher` replaces one that is about to quit, so it never gives way.
+        if !Relauncher.wasRelaunched, let older = SingleInstance.olderCopy() {
+            // Started at login: no one asked for a window, so quit without showing one.
+            let quietly = launchedAtLogin()
+            Log.write("another copy is already running (pid \(older.processIdentifier), "
+                + "\(older.bundleURL?.path ?? "unknown path")): this copy, \(version.logSummary), "
+                + (quietly ? "quits quietly" : "shows that copy's window and quits"))
+            SingleInstance.handOver(to: older, quietly: quietly)
+            return
+        }
+        SingleInstance.listen { [weak self] in
+            Log.write("another copy was opened and quit: showing the welcome window")
+            self?.presentWelcome()
+        }
+
         menu = buildMenu()
         makeStatusItem()
 

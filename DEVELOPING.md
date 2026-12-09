@@ -57,6 +57,19 @@ the app with `-AppleLanguages "(zh-Hans)"`, or run
 afterwards). The Debug menu and the log are for developers and stay in
 English. The Chinese README is `README.zh-CN.md`; keep it in step with `README.md`.
 
+## One copy at a time
+
+Two copies would each draw a × and each catch the same click, so only one runs. When a copy
+starts and another copy of the app (same bundle identifier, any folder) is already running,
+the newer one asks the running one to show its window (a distributed notification addressed
+to its process ID), then quits. Started at login, it quits without asking for the window.
+"Older" means the earlier launch date, then the lower process ID, so two copies started
+together never both quit. A copy started by `Relauncher` (`--relaunched-at`) never gives way,
+since it replaces one that is about to quit.
+
+For development this means: **quit the installed copy before running a build**, or the build
+will show the installed copy's window and quit.
+
 ## Which build is running
 
 The menu shows the version. A build made by `./scripts/build-app.sh` is labelled a

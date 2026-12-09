@@ -46,6 +46,9 @@ final class WelcomeWindow: NSObject {
         }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        // If macOS did not let the app come forward, still put the window in front where it
+        // can be seen, rather than behind the app the user is in.
+        if !NSApp.isActive { window.orderFrontRegardless() }
         // Recorded so a window that "did not appear" can be told apart from one on another Space.
         Log.write("welcome window shown: visible=\(window.isVisible), onActiveSpace=\(window.isOnActiveSpace), appActive=\(NSApp.isActive)")
     }
