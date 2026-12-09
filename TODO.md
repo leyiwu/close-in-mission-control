@@ -38,27 +38,29 @@
 
 ## Bugs
 
-- [ ] **After the Mac sleeps and wakes, the app's windows can stop reaching the screen**
-      (seen 2026-11-22 and 2026-11-23 on macOS 26.6). The process keeps running and
-      everything that is not a window keeps working: the log, Accessibility, and the click
-      on the corner (so a window still closes), but there is no ×, no menu-bar icon, and not
-      even the welcome window gets on screen (window server: `onscreen=false`, alpha 1).
-      Restarting the app fixes it. The macOS-side cause is unknown. Not a stale overlay: a
-      plain welcome window failed the same way.
-      Built a self-heal, released as v0.1.8 (2026-11-23): after launch, wake, screen wake and unlock the app
-      puts a fresh 1×1 window on screen and asks the window server whether it got there;
-      three tries four seconds apart, then it restarts itself (never twice within 120 s). If
-      only the × panel fails while a fresh window works, it rebuilds the panel. Checked with
-      a simulated failure (`--simulate-broken`): retries, relaunch, quiet start, loop guard.
-      A separate fault, also fixed: macOS fades a window in and out when it is ordered in or
-      out, and a quick re-hover landed mid-fade-out, so the panel was on screen at alpha ~0 and
-      the × invisible (4 times in the log on 11-22 and 11-23). `animationBehavior = .none`
-      removed the system fade; afterwards 0 such alarms in 5 Mission Control opens (small sample).
-      A 3-minute sleep on 11-23 did NOT trigger the main fault (the check after wake said ok),
-      and both real failures followed long sleeps (hours), so a longer sleep is probably needed.
-      **Still to check: a real sleep and wake.** Read the log for `system: Mac woke`, then
-      `window check (...)`, `relaunching`. If the check says ok but the × is missing, the
-      cause is something else.
+- [ ] **Existing windows can go stale and stop reaching the screen**, usually within half an
+      hour of a wake (macOS 26.6). The app keeps running and everything that is not a window
+      keeps working (the log, Accessibility, the click on the corner), but the ×, the menu-bar
+      icon and even the welcome window stop appearing, while new windows still work. The
+      macOS-side cause is unknown, and sleep is not the only trigger: one rebuilt panel went
+      stale 6 minutes later with no sleep in between.
+      Field data for 0.1.8 (11-23 to 12-09, one process, 101 sleeps): the fresh-window check
+      passed after every wake (91 ok, 0 failed, 35 skipped at the lock screen or with the
+      display asleep), so a relaunch was never needed. The × panel went stale 4 times: 3 were
+      rebuilt and worked on the next open, and the 4th (12-09) was a panel the window server
+      did not know at all, which 0.1.8 did not count as a fault.
+      0.1.9: that case now counts (`PanelCheck`); a stale × also rebuilds the menu-bar icon and
+      drops a hidden welcome window; the welcome window is made fresh whenever it is not already
+      open; the first check after a rebuild is always logged (`overlay check ok after rebuild`).
+      Checked with `--simulate-stale-overlay`. The menu-bar icon cannot be checked directly:
+      on macOS 26 its window number (2^32, then 2^33 after a rebuild) is outside the window
+      server's range, so the icon is drawn by the system, not as a window of this app.
+      **To check in daily use:** after a stale-× event in the log, was the menu-bar icon there,
+      and did `overlay check ok after rebuild` follow?
+- [ ] **Clicking the × in a long-running process.** No × clicks are logged since 11-22 (257
+      Mission Control opens on the 0.1.8 copy). Confirm that a click still closes a window
+      after days of uptime and many sleeps; if it opens the window instead, the click
+      interceptor (event tap) died.
 - [ ] Other apps whose thumbnail label differs from the window title may still fail if the
       shape fallback is ambiguous. Collect cases from the log.
 
@@ -108,6 +110,10 @@
 - [x] MIT license, git repository, published on GitHub
 - [x] Universal release zip and `scripts/release.sh` (v0.1.0; v0.1.1 adds the app icon)
 - [x] README screenshot
+- [x] Caught before release (0.1.9): converting the menu-bar icon's window number to a window
+      ID crashed the app 4 s after launch; every conversion now goes through
+      `WindowNumbers.windowID`, with tests. Also fixed: each window check left its 1×1 test
+      window behind.
 - [x] Quit menu item shortened to "Quit"
 - [x] Simplified Chinese: the menu and welcome window follow the Mac's language, and
       `README.zh-CN.md` mirrors the README

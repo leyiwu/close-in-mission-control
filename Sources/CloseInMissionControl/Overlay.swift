@@ -1,8 +1,8 @@
 import AppKit
+import CloseInMissionControlCore
 
-/// The one window this app ever shows: a small × that floats above Mission Control.
-/// It is purely visual. Mission Control does not deliver clicks to other apps' windows,
-/// so the click is handled by `ClickInterceptor`.
+/// The small × that floats above Mission Control. It is purely visual: Mission Control does
+/// not deliver clicks to other apps' windows, so the click is handled by `ClickInterceptor`.
 @MainActor
 final class Overlay {
     static let size: CGFloat = 21
@@ -23,6 +23,8 @@ final class Overlay {
     /// The self-check logs its first few successes, and a failure at most every ten seconds.
     private var checksLogged = 0
     private var lastFailureLog = Date.distantPast
+    /// The first check after a rebuild is always logged, to show whether the rebuild worked.
+    private var checkAfterRebuild = false
 
     init() {
         let made = Self.makePanel()
@@ -70,6 +72,7 @@ final class Overlay {
         button.highlighted = highlighted
         isVisible = false
         requestedOrigin = nil
+        checkAfterRebuild = true
         Log.write("overlay panel rebuilt")
     }
 
@@ -134,27 +137,33 @@ final class Overlay {
 
     private func verifyOnScreen() {
         guard isVisible, panel.windowNumber > 0 else { return } // hidden again meanwhile
-        let id = CGWindowID(panel.windowNumber)
-        let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first
-        let onscreen = (info?[kCGWindowIsOnscreen as String] as? Bool) ?? false
-        let alpha = (info?[kCGWindowAlpha as String] as? Double) ?? -1
-        if onscreen, alpha > 0.5 {
-            if checksLogged < 3 {
+        let info = WindowServer.info(windowNumber: panel.windowNumber)
+        let onscreen = info?[kCGWindowIsOnscreen as String] as? Bool
+        let alpha = info?[kCGWindowAlpha as String] as? Double
+        let state = PanelCheck.classify(onscreen: onscreen, alpha: alpha)
+        let afterRebuild = checkAfterRebuild
+        checkAfterRebuild = false
+        if state == .shown {
+            if afterRebuild {
+                Log.write("overlay check ok after rebuild")
+            } else if checksLogged < 3 {
                 checksLogged += 1
-                Log.write("overlay check ok (on screen, alpha \(alpha))")
+                Log.write("overlay check ok (on screen, alpha \(alpha ?? 1))")
             }
             return
         }
-        if Date().timeIntervalSince(lastFailureLog) > 10 {
+        if afterRebuild || Date().timeIntervalSince(lastFailureLog) > 10 {
             lastFailureLog = Date()
-            Log.write("overlay NOT on screen although shown: onscreen=\(onscreen), alpha=\(alpha), "
-                + "level=\(panel.level.rawValue), frame=\(NSStringFromRect(panel.frame)), "
+            let what = info == nil ? "the window server does not know the panel"
+                : "onscreen=\(onscreen ?? false), alpha=\(alpha ?? -1)"
+            Log.write("overlay NOT on screen although shown" + (afterRebuild ? " (right after a rebuild)" : "")
+                + ": \(what), level=\(panel.level.rawValue), frame=\(NSStringFromRect(panel.frame)), "
                 + WindowHealth.describe())
         }
         panel.orderFrontRegardless()
-        // Not on screen at all, with the window itself fully opaque, is the fault seen after a
-        // sleep. (A near-zero alpha while on screen is only macOS fading the window in or out.)
-        if !onscreen, alpha > 0.5, Date().timeIntervalSince(lastSuspect) > 10 {
+        // Not on screen, or not known at all, is the fault seen after a wake. (On screen at a
+        // near-zero alpha is only macOS fading the window in or out.)
+        if state == .missing, Date().timeIntervalSince(lastSuspect) > 10 {
             lastSuspect = Date()
             onSuspect?()
         }

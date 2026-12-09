@@ -94,11 +94,23 @@ Other lines worth knowing: `overlay check ok` / `overlay NOT on screen although 
 (0.15 s after the × is shown, the window server is asked whether it really is on screen),
 and `system: ...` for sleep, wake, lock and display changes.
 
-**Window health.** After a sleep, the app has been seen to keep running while none of its
-windows reached the screen. `WindowHealth` therefore puts a fresh 1×1 window on screen and asks
-the window server whether it arrived, after launch, wake, screen wake and unlock
-(`window check (...) ok` / `FAILED on try N`). After three failed tries four seconds apart
-it restarts itself through `Relauncher` (`open -n ... --args --relaunched-at <time>`; a
-restart never follows another within 120 s, and the new copy starts quietly). If only the ×
-panel is missing while a fresh window works, the panel is rebuilt. `--simulate-broken` makes
-every probe fail, to test the restart without a sleep.
+**Window health.** A window the app already has can go stale, usually within half an hour of
+the Mac waking: it stays alive in AppKit but never reaches the screen again, while new
+windows work. Two checks cover this:
+
+- The × panel is checked 0.15 s after each show (`PanelCheck`: shown, fading, or missing,
+  where missing includes a window the window server does not know at all). When it is
+  missing, a fresh 1×1 window is put on screen. If that works, the app's windows are stale:
+  the × panel and the menu-bar item are rebuilt and a hidden welcome window is dropped (the
+  welcome window is also made fresh whenever it is not already open). The next check is
+  always logged (`overlay check ok after rebuild`).
+- After launch, wake, screen wake and unlock, `WindowHealth` puts a fresh 1×1 window on screen
+  (`window check (...) ok` / `FAILED on try N`). If even a new window fails three times, four
+  seconds apart, the app restarts itself through `Relauncher` (`open -n ... --args
+  --relaunched-at <time>`; never twice within 120 s, and the new copy starts quietly).
+
+The menu-bar item cannot be checked directly: on macOS 26 its window number is outside the
+window server's 32-bit range (`menu-bar item check` in the log). Every AppKit window number
+goes through `WindowNumbers.windowID`, because converting such a number with `CGWindowID(_:)`
+stops the app. Test flags: `--simulate-stale-overlay` runs the stale-× recovery 3 s after
+launch, and `--simulate-broken` makes every fresh-window check fail, to test the restart.

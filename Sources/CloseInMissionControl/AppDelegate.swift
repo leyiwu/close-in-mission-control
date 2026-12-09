@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let version = VersionInfo(infoDictionary: Bundle.main.infoDictionary)
     private lazy var controller = Controller(isPermitted: { [permission] in permission.isGranted })
     private var statusItem: NSStatusItem!
+    /// Built once and kept, so the menu-bar item can be replaced without rebuilding it.
+    private var menu: NSMenu!
     private let permissionItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let grantItem = NSMenuItem(title: "", action: #selector(showWelcome), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
@@ -31,13 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let dumpItem = NSMenuItem(title: "Dump Mission Control AX Tree in 5 s", action: #selector(dumpSoon), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "xmark.circle", accessibilityDescription: "Close in Mission Control")
-        statusItem.menu = buildMenu()
+        menu = buildMenu()
+        makeStatusItem()
 
         permission.onChange = { [weak self] granted in
             self?.refreshMenu()
-            self?.welcome.permissionChanged(granted: granted)
+            self?.permissionChanged(granted)
         }
         refreshMenu()
         Log.write("version \(version.logSummary)")
@@ -51,8 +52,81 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let atLogin = launchedAtLogin()
         // A copy started by `Relauncher` also stays quiet: the user never asked to open it.
         let quiet = atLogin || Relauncher.wasRelaunched
-        if !permission.isGranted || !quiet || CommandLine.arguments.contains("--welcome") { welcome.show() }
+        if !permission.isGranted || !quiet || CommandLine.arguments.contains("--welcome") { presentWelcome() }
         scheduleHealthCheck("launch", after: 5)
+        logStatusItemSoon("launch")
+        // `--simulate-stale-overlay` runs the recovery for a stale × panel 3 s after launch.
+        if CommandLine.arguments.contains("--simulate-stale-overlay") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                MainActor.assumeIsolated { self?.overlaySuspect() }
+            }
+        }
+    }
+
+    // MARK: - Windows that can go stale
+
+    /// The menu-bar icon. It went missing together with the × after a wake (11-23). On macOS 26
+    /// the system draws it, so it cannot be checked like the app's own windows (see
+    /// `logStatusItemSoon`); it is replaced together with the × instead. The menu is kept.
+    private func makeStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "xmark.circle", accessibilityDescription: "Close in Mission Control")
+        item.menu = menu
+        statusItem = item
+    }
+
+    private func rebuildStatusItem() {
+        if let old = statusItem { NSStatusBar.system.removeStatusItem(old) }
+        makeStatusItem()
+        Log.write("menu-bar item rebuilt")
+        logStatusItemSoon("after rebuild")
+    }
+
+    /// Logs what the window server says about the menu-bar icon's window, to learn whether a
+    /// stale icon can be detected directly. For the log only; nothing acts on it yet.
+    private func logStatusItemSoon(_ when: String) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let window = self?.statusItem.button?.window else {
+                    Log.write("menu-bar item check (\(when)): no window")
+                    return
+                }
+                let number = window.windowNumber
+                guard WindowNumbers.windowID(number) != nil else {
+                    // The icon's window is not one the window server lists for this app.
+                    Log.write("menu-bar item check (\(when)): window \(number) is outside the window server's range")
+                    return
+                }
+                let listed = WindowServer.info(windowNumber: number) != nil
+                Log.write("menu-bar item check (\(when)): \(WindowServer.check(windowNumber: number)), window \(number), listed=\(listed)")
+            }
+        }
+    }
+
+    /// Shows the welcome window. A window that has sat hidden for a long time can go stale and
+    /// no longer reach the screen (seen after a wake), while a new window always works, so a
+    /// hidden one is replaced instead of shown again.
+    private func presentWelcome() {
+        if let open = welcomeWindow, open.isVisible {
+            open.show()
+            return
+        }
+        welcomeWindow?.close()
+        welcomeWindow = nil
+        welcome.show()
+    }
+
+    private func permissionChanged(_ granted: Bool) {
+        if granted {
+            if let window = welcomeWindow {
+                window.permissionChanged(granted: true)
+            } else {
+                Log.write("accessibility granted; welcome window not open")
+            }
+        } else {
+            Log.write("accessibility revoked")
+            presentWelcome() // a fresh window, showing how to allow it again
+        }
     }
 
     // MARK: - Window health
@@ -97,12 +171,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The × was shown but is not on screen. A new window tells the two possible faults apart.
+    /// If new windows work, the app's existing windows have gone stale: seen after wakes, where
+    /// the menu-bar icon went missing together with the ×. All of them are replaced, since only
+    /// the × can be checked directly.
     private func overlaySuspect() {
         WindowHealth.probe { [weak self] ok in
             guard let self else { return }
             if ok {
-                Log.write("a new window reaches the screen but the × panel does not: rebuilding the panel")
+                Log.write("a new window reaches the screen but the × panel does not: rebuilding the app's windows")
                 self.controller.rebuildOverlay()
+                self.rebuildStatusItem()
+                if !(self.welcomeWindow?.isVisible ?? false) {
+                    self.welcomeWindow?.close()
+                    self.welcomeWindow = nil // the next showing makes a fresh one
+                }
             } else {
                 Log.write("a new window does not reach the screen either")
                 self.scheduleHealthCheck("× not on screen", after: 0)
@@ -146,7 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opening the app again while it is running (Finder, Spotlight, Launchpad).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        welcome.show()
+        presentWelcome()
         return false
     }
 
@@ -263,7 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshMenu()
     }
 
-    @objc private func showWelcome() { welcome.show() }
+    @objc private func showWelcome() { presentWelcome() }
 
     @objc private func quit() { NSApp.terminate(nil) }
 

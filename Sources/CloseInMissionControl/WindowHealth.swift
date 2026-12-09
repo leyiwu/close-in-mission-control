@@ -49,10 +49,10 @@ enum WindowHealth {
         window.orderFrontRegardless()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             MainActor.assumeIsolated {
-                let id = CGWindowID(window.windowNumber)
-                let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first
-                let onscreen = window.windowNumber > 0 && ((info?[kCGWindowIsOnscreen as String] as? Bool) ?? false)
-                window.orderOut(nil)
+                let info = WindowServer.info(windowNumber: window.windowNumber)
+                let onscreen = (info?[kCGWindowIsOnscreen as String] as? Bool) ?? false
+                // close(), not just orderOut(): otherwise every check leaves a window behind.
+                window.close()
                 done(onscreen)
             }
         }
