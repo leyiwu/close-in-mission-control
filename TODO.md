@@ -73,7 +73,6 @@
 - [ ] **Check the Chinese README's macOS wording on a Chinese-language system** (the
       first-launch dialog, "仍要打开", "隐私与安全性"). Written from memory, with the English
       term in brackets as a hedge.
-- [ ] **Traditional Chinese (zh-Hant).** A Mac set to it falls back to English today.
 
 ## Optional features
 
